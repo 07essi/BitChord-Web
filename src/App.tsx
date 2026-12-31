@@ -92,6 +92,17 @@ export function App() {
   if (!engineRef.current) engineRef.current = new DualDeckEngine();
   const clockRef = useRef<SteeredLyricClock>(new SteeredLyricClock());
   const listenedRef = useRef<{ track: Track | null; startSec: number }>({ track: null, startSec: 0 });
+  const lyricReqRef = useRef(0);
+  const crossfadeFiredRef = useRef<string | null>(null);
+  const latestRef = useRef<{
+    currentId: string | null;
+    repeat: RepeatMode;
+    shuffle: boolean;
+    queue: Track[];
+    tracks: Track[];
+    crossfadeSec: number;
+    playTrack: (t: Track, q?: Track[]) => Promise<void>;
+  } | null>(null);
   const vizCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -208,9 +219,48 @@ export function App() {
 
   const attachDeckListeners = useCallback(
     (deck: HTMLAudioElement) => {
+      const advance = () => {
+        const cur = latestRef.current;
+        if (!cur) return;
+        const list = cur.queue.length ? cur.queue : cur.tracks;
+        if (!list.length) { setIsPlaying(false); return; }
+        const idx = list.findIndex((t) => t.id === cur.currentId);
+        if (cur.shuffle && list.length > 1) {
+          let nextIdx = idx;
+          while (nextIdx === idx) nextIdx = Math.floor(Math.random() * list.length);
+          void cur.playTrack(list[nextIdx], list);
+        } else if (idx >= 0 && idx < list.length - 1) {
+          void cur.playTrack(list[idx + 1], list);
+        } else if (cur.repeat === "all") {
+          void cur.playTrack(list[0], list);
+        } else {
+          setIsPlaying(false);
+        }
+      };
+
       deck.ontimeupdate = () => {
         setCurrentTime(deck.currentTime);
         clockRef.current.sample(deck.currentTime, !deck.paused);
+        const cur = latestRef.current;
+        if (
+          cur &&
+          cur.currentId &&
+          !deck.paused &&
+          cur.crossfadeSec > 0.5 &&
+          cur.repeat !== "one" &&
+          Number.isFinite(deck.duration) &&
+          deck.duration > cur.crossfadeSec + 3 &&
+          deck.currentTime >= deck.duration - cur.crossfadeSec &&
+          crossfadeFiredRef.current !== cur.currentId
+        ) {
+          const list = cur.queue.length ? cur.queue : cur.tracks;
+          const idx = list.findIndex((t) => t.id === cur.currentId);
+          const hasNext = cur.shuffle || cur.repeat === "all" || (idx >= 0 && idx < list.length - 1);
+          if (hasNext) {
+            crossfadeFiredRef.current = cur.currentId;
+            advance();
+          }
+        }
       };
       deck.onloadedmetadata = () => {
         if (Number.isFinite(deck.duration)) setDuration(deck.duration);
@@ -225,36 +275,23 @@ export function App() {
         clockRef.current.sample(deck.currentTime, false);
       };
       deck.onended = () => {
+        if (crossfadeFiredRef.current && crossfadeFiredRef.current === latestRef.current?.currentId) return;
         flushListen();
-        if (repeat === "one") {
+        if (latestRef.current?.repeat === "one") {
           deck.currentTime = 0;
           deck.play().catch(() => {});
           return;
         }
-        setQueue((q) => {
-          const idx = q.findIndex((t) => t.id === currentId);
-          if (shuffle && q.length > 1) {
-            let nextIdx = idx;
-            while (nextIdx === idx) nextIdx = Math.floor(Math.random() * q.length);
-            void playTrack(q[nextIdx], q);
-          } else if (idx >= 0 && idx < q.length - 1) {
-            void playTrack(q[idx + 1], q);
-          } else if (repeat === "all" && q.length > 0) {
-            void playTrack(q[0], q);
-          } else {
-            setIsPlaying(false);
-          }
-          return q;
-        });
+        advance();
       };
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [repeat, shuffle, currentId, flushListen]
+    [flushListen]
   );
 
   const playTrack = useCallback(
     async (track: Track, nextQueue?: Track[]) => {
       flushListen();
+      crossfadeFiredRef.current = null;
       const q = nextQueue ?? (queue.length ? queue : tracks);
       setQueue(q);
       setCurrentId(track.id);
@@ -305,12 +342,23 @@ export function App() {
         }
       }
 
+      const reqId = ++lyricReqRef.current;
       setLyrics({ status: "loading", provider: "LRCLIB", lines: [], plain: "" });
       const lr = await fetchLyrics(track);
-      setLyrics(lr);
+      if (lyricReqRef.current === reqId) setLyrics(lr);
     },
     [addons, attachDeckListeners, eq.crossfadeSec, eq.speed, flushListen, queue, showToast, tracks]
   );
+
+  latestRef.current = {
+    currentId,
+    repeat,
+    shuffle,
+    queue,
+    tracks,
+    crossfadeSec: eq.crossfadeSec,
+    playTrack,
+  };
 
   const stepTrack = useCallback(
     (delta: number) => {
@@ -427,13 +475,35 @@ export function App() {
   };
   const isLiked = (t: Track | null) => (t ? likes.includes(likeKey(t)) : false);
 
+  const loadAddonCatalog = async (cfg: AddonConfig) => {
+    try {
+      const res = await searchAddon(cfg, "", true);
+      if (!res.length) return 0;
+      let added = 0;
+      setTracks((prev) => {
+        const fresh = res.filter((r) => !prev.some((p) => p.id === r.id));
+        added = fresh.length;
+        return [...fresh, ...prev];
+      });
+      return added;
+    } catch {
+      return 0;
+    }
+  };
+
   const handleAddAddon = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddonStatus({ ok: true, msg: "Checking manifest.json & CORS…" });
     try {
       const cfg = await probeAddon(addonUrlInput);
       setAddons((prev) => [cfg, ...prev.filter((a) => a.baseUrl !== cfg.baseUrl)]);
-      setAddonStatus({ ok: true, msg: `Connected ${cfg.name}${cfg.version ? ` v${cfg.version}` : ""}.` });
+      const loaded = await loadAddonCatalog(cfg);
+      setAddonStatus({
+        ok: true,
+        msg: loaded
+          ? `Connected ${cfg.name}${cfg.version ? ` v${cfg.version}` : ""} — loaded ${loaded} tracks.`
+          : `Connected ${cfg.name}${cfg.version ? ` v${cfg.version}` : ""}. Use Search to query tracks.`,
+      });
       setAddonUrlInput("");
     } catch (err) {
       setAddonStatus({ ok: false, msg: err instanceof Error ? err.message : "Could not connect." });
@@ -1135,7 +1205,7 @@ export function App() {
                 <div className="bc-view-head">
                   <div>
                     <h1>Addons</h1>
-                    <p className="bc-view-sub">BitChord open HTTP protocol (`manifest.json`, `search`, `stream`) — CORS-enabled endpoints only</p>
+                    <p className="bc-view-sub">BitChord open HTTP protocol (<code>manifest.json</code>, <code>search</code>, <code>stream</code>) — CORS-enabled endpoints only</p>
                   </div>
                 </div>
 
@@ -1159,7 +1229,7 @@ export function App() {
                   )}
                   <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14, fontSize: 13, color: "var(--ink-2)" }}>
                     <input type="checkbox" checked={allowLosslessOnly} onChange={(e) => setAllowLosslessOnly(e.target.checked)} />
-                    My output supports lossless (`checkValidLossless`)
+                    My output supports lossless (<code>checkValidLossless</code>)
                   </label>
                 </div>
 
@@ -1190,6 +1260,15 @@ export function App() {
                           ))}
                         </select>
                       )}
+                      <button
+                        className="bc-btn bc-btn-soft"
+                        onClick={async () => {
+                          const n = await loadAddonCatalog(a);
+                          showToast(n ? `Loaded ${n} tracks from ${a.name}` : `No tracks returned from ${a.name}`);
+                        }}
+                      >
+                        Load
+                      </button>
                       <button
                         className="bc-btn bc-btn-soft"
                         onClick={() => setAddons((prev) => prev.map((x) => (x.baseUrl === a.baseUrl ? { ...x, enabled: !x.enabled } : x)))}

@@ -133,10 +133,10 @@ function buildParams(addon: AddonConfig, extra?: Record<string, string>): URLSea
   return p;
 }
 
-export async function searchAddon(addon: AddonConfig, query: string): Promise<Track[]> {
+export async function searchAddon(addon: AddonConfig, query: string, allowEmpty = false): Promise<Track[]> {
   const q = query.trim();
-  if (!q || !addon.enabled) return [];
-  const params = buildParams(addon, { q });
+  if ((!q && !allowEmpty) || !addon.enabled) return [];
+  const params = buildParams(addon, q ? { q } : undefined);
   const res = await fetch(`${addon.baseUrl}/search?${params}`, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`${addon.name}: HTTP ${res.status}`);
   const data = (await res.json()) as { tracks?: Record<string, unknown>[] };
