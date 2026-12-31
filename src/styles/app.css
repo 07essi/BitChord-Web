@@ -86,27 +86,37 @@ img { display: block; max-width: 100%; }
 /* Main Column */
 .bc-main-col {
   display: grid;
-  grid-template-rows: var(--chrome-h) minmax(0, 1fr);
+  grid-template-rows: calc(var(--chrome-h) + 16px) minmax(0, 1fr);
   min-width: 0;
   height: 100%;
   overflow: hidden;
   background: var(--bg);
 }
 
-/* Top Player Chrome (Apple Music Web style) */
+/* Top Player Chrome — Floating Liquid Glass Pill Bar (BitChord phone + desktop) */
 .bc-chrome {
   height: var(--chrome-h);
-  padding: 0 18px;
+  margin: 10px 16px 0;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
   background: var(--chrome-bg);
-  backdrop-filter: blur(22px) saturate(1.4);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  border: 0.5px solid var(--glass-rim);
+  box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 var(--glass-rim-bot), var(--glass-shadow);
   display: grid;
   grid-template-columns: auto minmax(0, 520px) auto;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
   z-index: 40;
+}
+html.mg-svg-refract .bc-chrome,
+html.mg-svg-refract .bc-glass-pill,
+html.mg-svg-refract .bc-glass-mini,
+html.mg-svg-refract .bc-glass-circle {
+  backdrop-filter: url(#mg-refract-pill) blur(18px) saturate(1.55);
+  -webkit-backdrop-filter: url(#mg-refract-pill) blur(18px) saturate(1.55);
 }
 .bc-transport { display: flex; align-items: center; gap: 2px; }
 .bc-icon-btn {
@@ -400,14 +410,40 @@ img { display: block; max-width: 100%; }
 .bc-stat b { display: block; font-size: 28px; font-weight: 700; letter-spacing: -0.03em; color: var(--accent); }
 .bc-stat span { font-size: 12.5px; color: var(--ink-3); }
 
-/* Fullscreen Now Playing Modal */
+/* Fullscreen Now Playing Modal — Ambient blurred artwork backdrop */
 .bc-fs {
   position: fixed; inset: 0; z-index: 200;
-  background: linear-gradient(155deg, #1b0a14, #070709 62%);
+  background: #070709;
   color: #fff;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 40px; align-items: center;
   padding: 52px clamp(24px, 6vw, 84px);
+  overflow: hidden;
+}
+.bc-fs-bg {
+  position: absolute; inset: -12%;
+  width: 124%; height: 124%;
+  object-fit: cover;
+  filter: blur(72px) saturate(1.9) brightness(0.42);
+  opacity: 0.92;
+  pointer-events: none;
+  z-index: 0;
+}
+.bc-fs > *:not(.bc-fs-bg) { position: relative; z-index: 1; }
+.bc-fs-fallback-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background: radial-gradient(620px 480px at 28% 36%, rgba(250, 45, 72, 0.34), transparent 72%),
+              radial-gradient(540px 440px at 78% 72%, rgba(99, 102, 241, 0.28), transparent 70%),
+              #070709;
+  pointer-events: none;
+}
+.bc-fs-controls {
+  display: inline-flex; justify-content: center; align-items: center; gap: 14px;
+  margin-top: 22px; padding: 8px 18px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 0.5px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
 }
 .bc-fs-art {
   width: min(380px, 100%); aspect-ratio: 1; margin: 0 auto 24px;
@@ -455,8 +491,8 @@ img { display: block; max-width: 100%; }
   display: block;
 }
 
-/* Mobile Nav & Responsive */
-.bc-mob-nav { display: none; }
+/* Mobile BitChord Phone Liquid Glass Stacked Navigation Bar (GlassNavBar.kt) */
+.bc-mob-glass { display: none; }
 .bc-mob-play { display: none; }
 @media (max-width: 960px) {
   .bc-side-panel { display: none; }
@@ -468,29 +504,93 @@ img { display: block; max-width: 100%; }
 @media (max-width: 780px) {
   .bc-shell { grid-template-columns: 1fr; }
   .bc-sidebar { display: none; }
-  .bc-chrome {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: 0 12px; gap: 8px;
-  }
-  .bc-transport { display: none; }
-  .bc-desk-only { display: none; }
-  .bc-mob-play { display: inline-flex; width: 34px; height: 34px; margin: 0; }
-  .bc-lcd { grid-template-columns: 42px minmax(0, 1fr); padding-right: 12px; }
-  .bc-lcd-meta { display: none; }
-  .bc-chrome-right .bc-vol, .bc-chrome-right .bc-vol-btn { display: none; }
-  .bc-content { padding: 18px 16px 86px; }
+  .bc-chrome { display: none; }
+  .bc-main-col { grid-template-rows: minmax(0, 1fr); }
+  .bc-content { padding: 20px 16px 166px; }
   .bc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-  .bc-mob-nav {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
-    background: var(--surface-sidebar);
-    border-top: 1px solid var(--line);
-    padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+
+  .bc-mob-glass {
+    display: flex; flex-direction: column; gap: 10px;
+    position: fixed; left: 12px; right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 120; pointer-events: none;
+    transition: transform 280ms var(--ease);
   }
-  .bc-mob-nav button {
-    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
-    font-size: 11px; font-weight: 500; color: var(--ink-3); min-height: 44px; justify-content: center;
+  .bc-glass-mini {
+    pointer-events: auto;
+    height: 58px; padding: 7px 10px 7px 9px;
+    border-radius: 999px;
+    background: var(--glass-pill-bg);
+    backdrop-filter: blur(22px) saturate(1.6);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    border: 0.5px solid var(--glass-rim);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 var(--glass-rim-bot), var(--glass-shadow);
+    display: grid; grid-template-columns: 42px minmax(0, 1fr) auto auto;
+    align-items: center; gap: 10px;
+    transition: transform 280ms var(--ease), opacity 220ms var(--ease);
   }
-  .bc-mob-nav button.active { color: var(--accent); font-weight: 600; }
+  .bc-mob-glass.scrolled .bc-glass-mini {
+    transform: scale(0.96);
+    height: 52px;
+  }
+  .bc-mini-art {
+    width: 42px; height: 42px; border-radius: 50%;
+    overflow: hidden; background: var(--surface-card);
+    display: flex; align-items: center; justify-content: center; color: var(--ink-3);
+    border: 0.5px solid var(--line);
+  }
+  .bc-mini-art img { width: 100%; height: 100%; object-fit: cover; }
+  .bc-mini-text { min-width: 0; text-align: left; }
+  .bc-mini-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  .bc-mini-sub { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+  .bc-mini-btn {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; color: var(--ink);
+  }
+  .bc-mini-btn:active { transform: scale(0.88); background: var(--glass-lift); }
+
+  .bc-glass-row {
+    display: flex; align-items: center; gap: 10px; pointer-events: none;
+  }
+  .bc-glass-pill {
+    pointer-events: auto;
+    flex: 1; height: 56px; padding: 5px;
+    border-radius: 999px;
+    background: var(--glass-pill-bg);
+    backdrop-filter: blur(22px) saturate(1.6);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    border: 0.5px solid var(--glass-rim);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 var(--glass-rim-bot), var(--glass-shadow);
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .bc-glass-tab {
+    border-radius: 999px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 10.5px; font-weight: 500; color: var(--ink);
+    opacity: 0.78;
+    transition: background 200ms var(--ease), opacity 180ms var(--ease), transform 140ms var(--ease);
+  }
+  .bc-glass-tab.active {
+    background: var(--glass-lift);
+    opacity: 1; font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+  .bc-glass-tab:active { transform: scale(0.94); }
+
+  .bc-glass-circle {
+    pointer-events: auto;
+    width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0;
+    background: var(--glass-pill-bg);
+    backdrop-filter: blur(22px) saturate(1.6);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    border: 0.5px solid var(--glass-rim);
+    box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 var(--glass-rim-bot), var(--glass-shadow);
+    display: inline-flex; align-items: center; justify-content: center; color: var(--ink);
+    transition: transform 140ms var(--ease), background 180ms var(--ease);
+  }
+  .bc-glass-circle.active { background: var(--glass-lift); color: var(--accent); }
+  .bc-glass-circle:active { transform: scale(0.90); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

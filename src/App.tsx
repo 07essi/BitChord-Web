@@ -167,6 +167,7 @@ export function App() {
   // Listen Together clock-probe state (user-supplied CORS server only)
   const [partyServer, setPartyServer] = useState("");
   const [partyStatus, setPartyStatus] = useState<string>("");
+  const [isScrolled, setIsScrolled] = useState(false);
 
   // Live Audius online streaming state (CORS-enabled, zero API key)
   const [audiusGenre, setAudiusGenre] = useState("Trending");
@@ -950,7 +951,10 @@ export function App() {
 
         {/* Content + Side Panel */}
         <div className="bc-workspace">
-          <main className="bc-content">
+          <main
+            className="bc-content"
+            onScroll={(e) => setIsScrolled(e.currentTarget.scrollTop > 28)}
+          >
             {view === "home" && (
               <>
                 <div className="bc-view-head">
@@ -1681,25 +1685,64 @@ export function App() {
         </div>
       </div>
 
-      {/* Mobile Bottom Nav */}
-      <nav className="bc-mob-nav" aria-label="Mobile navigation">
-        {[
-          { id: "home", label: "Home", Icon: Home },
-          { id: "search", label: "Search", Icon: Search },
-          { id: "youtube", label: "YouTube", Icon: Youtube },
-          { id: "songs", label: "Library", Icon: Library },
-          { id: "equalizer", label: "EQ", Icon: SlidersHorizontal },
-        ].map(({ id, label, Icon }) => (
-          <button key={id} className={view === id ? "active" : ""} onClick={() => setView(id as ViewId)}>
-            <Icon size={18} />
-            <span>{label}</span>
+      {/* Mobile BitChord Phone Liquid Glass Stacked Navigation Bar */}
+      <div className={`bc-mob-glass ${isScrolled ? "scrolled" : ""}`} aria-label="Mobile glass navigation">
+        <div className="bc-glass-mini" data-mg-press-radius="22">
+          <div className="bc-mini-art" onClick={() => setFullscreen(true)}>
+            {currentTrack?.artwork ? <img src={currentTrack.artwork} alt="" /> : <Music2 size={18} />}
+          </div>
+          <button className="bc-mini-text" type="button" onClick={() => setFullscreen(true)}>
+            <div className="bc-mini-title">{currentTrack?.title ?? "BitChord Web"}</div>
+            <div className="bc-mini-sub">{currentTrack ? currentTrack.artist : "Tap play · Audius & Local"}</div>
           </button>
-        ))}
-      </nav>
+          <button className="bc-mini-btn" type="button" aria-label={isPlaying ? "Pause" : "Play"} onClick={togglePlay}>
+            {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
+          </button>
+          <button className="bc-mini-btn" type="button" aria-label="Next track" onClick={() => stepTrack(1)}>
+            <SkipForward size={19} />
+          </button>
+        </div>
 
-      {/* Fullscreen Now Playing Overlay */}
+        <div className="bc-glass-row">
+          <nav className="bc-glass-pill" aria-label="Primary tabs">
+            {[
+              { id: "home", label: "Home", Icon: Home },
+              { id: "songs", label: "Library", Icon: Library },
+              { id: "youtube", label: "YouTube", Icon: Youtube },
+              { id: "equalizer", label: "EQ", Icon: SlidersHorizontal },
+            ].map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className={`bc-glass-tab ${view === id ? "active" : ""}`}
+                onClick={() => setView(id as ViewId)}
+              >
+                <Icon size={18} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <button
+            type="button"
+            className={`bc-glass-circle ${view === "search" ? "active" : ""}`}
+            aria-label="Search"
+            onClick={() => setView("search")}
+            data-mg-press-radius="20"
+          >
+            <Search size={21} />
+          </button>
+        </div>
+      </div>
+
+      {/* Fullscreen Now Playing Overlay — Liquid Glass blurred artwork backdrop */}
       {fullscreen && (
         <div className="bc-fs" role="dialog" aria-label="Fullscreen player">
+          {currentTrack?.artwork ? (
+            <img className="bc-fs-bg" src={currentTrack.artwork} alt="" aria-hidden="true" />
+          ) : (
+            <div className="bc-fs-fallback-bg" aria-hidden="true" />
+          )}
           <button
             className="bc-icon-btn"
             aria-label="Close fullscreen"
@@ -1713,13 +1756,13 @@ export function App() {
               {currentTrack?.artwork ? <img src={currentTrack.artwork} alt={currentTrack.title} /> : <Music2 size={72} color="#fff" opacity={0.4} />}
             </div>
             <h2 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.025em" }}>{currentTrack?.title ?? "BitChord Web"}</h2>
-            <p style={{ color: "rgba(255,255,255,0.68)", marginTop: 4 }}>{currentTrack?.artist ?? "Ready to play"}</p>
-            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 16, marginTop: 22 }}>
-              <button className="bc-icon-btn" style={{ color: "#fff" }} onClick={() => stepTrack(-1)}><ChevronLeft size={22} /></button>
-              <button className="bc-play-btn" style={{ width: 52, height: 52, background: "#fff", color: "#000" }} onClick={togglePlay}>
+            <p style={{ color: "rgba(255,255,255,0.72)", marginTop: 4 }}>{currentTrack?.artist ?? "Ready to play"}</p>
+            <div className="bc-fs-controls">
+              <button className="bc-icon-btn" style={{ color: "#fff" }} onClick={() => stepTrack(-1)} aria-label="Previous"><ChevronLeft size={22} /></button>
+              <button className="bc-play-btn" style={{ width: 52, height: 52, background: "#fff", color: "#000" }} onClick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"}>
                 {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
               </button>
-              <button className="bc-icon-btn" style={{ color: "#fff" }} onClick={() => stepTrack(1)}><ChevronRight size={22} /></button>
+              <button className="bc-icon-btn" style={{ color: "#fff" }} onClick={() => stepTrack(1)} aria-label="Next"><ChevronRight size={22} /></button>
             </div>
           </div>
           <div className="bc-fs-lyrics">

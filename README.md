@@ -28,4 +28,4 @@ Then open **Addons** on BitChord Web and paste `http://127.0.0.1:8787/manifest.j
 This static web port intentionally excludes any browser extension that rewrites third-party `Origin`/`Referer`/CORS headers or reads browser session cookies from YouTube Music, Spotify, or Discord. For non-CORS addons or native integrations, use the Android app ([Vers-Spotify](https://github.com/07essi/Vers-Spotify) / BitChord).
 
 ## License
-Licensed under **GPL-3.0** — see [LICENSE](LICENSE). Based on [`kushagrasinghx/BitChord`](https://github.com/kushagrasinghx/BitChord) and [`07essi/Vers-Spotify`](https://github.com/07essi/Vers-Spotify).
+Licensed under **GPL-3.0** — see [LICENSE](LICENSE). Based on [`kushagrasinghx/BitChord`](https://github.com/kushagrasinghx/BitChord) and [`07essi/Vers-Spotify`](https://github.com/07essi/Vers-Spotify). Liquid Glass spring physics adapted from [`Rahkeen/MaterialGlass`](https://github.com/Rahkeen/MaterialGlass) (MIT); glass chrome proportions inspired by BitChord Android's `GlassNavBar.kt` / `LiquidGlass.kt`.
