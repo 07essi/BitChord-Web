@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="BitChord Web">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FA2D48"/>
+      <stop offset="100%" stop-color="#C91834"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <path d="M84 30v48.5a15.5 15.5 0 1 1-8-13.6V45.4L50 51.2v34.3a15.5 15.5 0 1 1-8-13.6V39.6a6 6 0 0 1 4.6-5.8l31-7.4A5.5 5.5 0 0 1 84 30Z" fill="#fff"/>
+</svg>

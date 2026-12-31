@@ -1,0 +1,20 @@
+# BitChord Web
+
+Apple Music Web–inspired **React 19 + Vite + TypeScript** port of **BitChord**, following the layout, design tokens (`DM Sans`, `#FA2D48` accent, light/dark modes), and open protocols documented in BitChord's `docs/web-app-build-prompt.md`.
+
+Live site: **https://07essi.github.io/BitChord-Web/**
+
+## Features Included
+- **Apple Music Web Player Shell:** Left sidebar navigation, frosted top player chrome with centered LCD scrubber capsule, side Lyrics/Up Next panel, fullscreen Now Playing overlay, and responsive mobile bottom nav.
+- **Dual-Deck Web Audio Engine:** True **0–12 s crossfade** between two decks, shared **10-band EQ (`32 Hz–16 kHz`)**, preamp, 7 presets, playback speed (`0.75×–1.5×`), and live Canvas visualizer (`Bars` / `Wave` / `Off`).
+- **Local Music Library (`MP3/FLAC/M4A/WAV/OGG/OPUS/AAC`):** Zero-dependency client-side ID3v2 & FLAC tag/artwork reader, albums/artists/favorites/playlists persisted locally in `localStorage`.
+- **Built-in Soundcheck Album:** 3 copyright-free synthesized stereo WAV tracks so you can immediately test shelves, albums, dual-deck crossfade, EQ, visualizer, and steered lyrics.
+- **Steered Synced Lyrics (`LRCLIB`):** Sample-stamped rAF clock smoothing between `timeupdate` events (snapping cleanly on seek) with click-to-seek lines and offline cache.
+- **BitChord Open HTTP Addons (`Sources`):** Faithful port of `AddonClient.kt` / `AddonModels.kt` (`manifest.json`, `search?q=`, `stream/{id}`, `settings[]` defaults, `encrypted` refusal, `checkValidLossless`, codec guard) for **CORS-enabled** endpoints — zero proxy, zero header spoofing, zero tokens committed.
+- **Replay & Listen Together:** Local listening stats with JSON backup export, plus an `/api/time` clock-offset tester for self-hosted BitChord Go party servers (`JAM_ALLOWED_ORIGINS`).
+
+## Scope Note
+This static web port intentionally excludes any browser extension that rewrites third-party `Origin`/`Referer`/CORS headers or reads browser session cookies from YouTube Music, Spotify, or Discord. For non-CORS addons or native integrations, use the Android app ([Vers-Spotify](https://github.com/07essi/Vers-Spotify) / BitChord).
+
+## License
+Licensed under **GPL-3.0** — see [LICENSE](LICENSE). Based on [`kushagrasinghx/BitChord`](https://github.com/kushagrasinghx/BitChord) and [`07essi/Vers-Spotify`](https://github.com/07essi/Vers-Spotify).
