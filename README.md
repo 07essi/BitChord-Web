@@ -13,6 +13,15 @@ Live site: **https://07essi.github.io/BitChord-Web/**
 - **BitChord Open HTTP Addons (`Sources`):** Faithful port of `AddonClient.kt` / `AddonModels.kt` (`manifest.json`, `search?q=`, `stream/{id}`, `settings[]` defaults, `encrypted` refusal, `checkValidLossless`, codec guard) for **CORS-enabled** endpoints — zero proxy, zero header spoofing, zero tokens committed.
 - **Replay & Listen Together:** Local listening stats with JSON backup export, plus an `/api/time` clock-offset tester for self-hosted BitChord Go party servers (`JAM_ALLOWED_ORIGINS`).
 
+## Local PC Library Addon Server (optional)
+Run the zero-dependency loopback server to connect `https://07essi.github.io/BitChord-Web/` directly to **your own local music folder** (no cloud upload, no third-party proxy):
+
+```bash
+python3 scripts/local_addon_server.py --dir ~/Music --port 8787
+```
+
+Then open **Addons** on BitChord Web and paste `http://127.0.0.1:8787/manifest.json`. It also serves `/api/time` for the **Listen Together** clock-sync test.
+
 ## Scope Note
 This static web port intentionally excludes any browser extension that rewrites third-party `Origin`/`Referer`/CORS headers or reads browser session cookies from YouTube Music, Spotify, or Discord. For non-CORS addons or native integrations, use the Android app ([Vers-Spotify](https://github.com/07essi/Vers-Spotify) / BitChord).
 
