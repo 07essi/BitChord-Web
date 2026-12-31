@@ -1,6 +1,7 @@
 export type ViewId =
   | "home"
   | "search"
+  | "youtube"
   | "songs"
   | "albums"
   | "artists"
@@ -17,7 +18,7 @@ export type VizMode = "bars" | "wave" | "off";
 
 export interface Track {
   id: string;
-  source: "local" | "addon" | "demo";
+  source: "local" | "addon" | "demo" | "audius";
   sourceName: string;
   title: string;
   artist: string;

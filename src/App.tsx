@@ -34,7 +34,19 @@ import {
   Volume2,
   VolumeX,
   X,
+  Youtube,
 } from "lucide-react";
+import {
+  AUDIUS_GENRES,
+  fetchAudiusTrending,
+  searchAudius,
+} from "./lib/audius";
+import {
+  extractYoutubeId,
+  searchYoutubeApi,
+  youtubeEmbedUrl,
+  type YoutubeItem,
+} from "./lib/youtube";
 import {
   createDemoTracks,
   DualDeckEngine,
@@ -63,6 +75,7 @@ const LS_LIKES = "bc-web-likes-v1";
 const LS_PLAYLISTS = "bc-web-playlists-v1";
 const LS_EQ = "bc-web-eq-v1";
 const LS_THEME = "bc-web-theme";
+const LS_YT_KEY = "bc-web-yt-api-key";
 
 function readJson<T>(k: string, fb: T): T {
   try {
@@ -155,6 +168,24 @@ export function App() {
   const [partyServer, setPartyServer] = useState("");
   const [partyStatus, setPartyStatus] = useState<string>("");
 
+  // Live Audius online streaming state (CORS-enabled, zero API key)
+  const [audiusGenre, setAudiusGenre] = useState("Trending");
+  const [trending, setTrending] = useState<Track[]>([]);
+  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [audiusError, setAudiusError] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<Track[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+
+  // Official YouTube IFrame Embed state (optional user-provided Data API key)
+  const [ytInput, setYtInput] = useState("");
+  const [ytVideoId, setYtVideoId] = useState<string | null>(null);
+  const [ytApiKey, setYtApiKey] = useState<string>(() => {
+    try { return localStorage.getItem(LS_YT_KEY) || ""; } catch { return ""; }
+  });
+  const [ytQuery, setYtQuery] = useState("");
+  const [ytResults, setYtResults] = useState<YoutubeItem[]>([]);
+  const [ytStatus, setYtStatus] = useState("");
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimerRef.current);
@@ -192,6 +223,29 @@ export function App() {
   useEffect(() => writeJson(LS_LIKES, likes), [likes]);
   useEffect(() => writeJson(LS_PLAYLISTS, playlists), [playlists]);
   useEffect(() => writeJson(LS_ADDONS, addons), [addons]);
+  useEffect(() => {
+    try { localStorage.setItem(LS_YT_KEY, ytApiKey); } catch { /* ignore */ }
+  }, [ytApiKey]);
+
+  // Load live Audius trending tracks on mount & genre switch
+  useEffect(() => {
+    let active = true;
+    setTrendingLoading(true);
+    setAudiusError(null);
+    fetchAudiusTrending(audiusGenre, 12)
+      .then((list) => {
+        if (!active) return;
+        setTrending(list);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAudiusError(err instanceof Error ? err.message : "Could not load Audius.");
+      })
+      .finally(() => {
+        if (active) setTrendingLoading(false);
+      });
+    return () => { active = false; };
+  }, [audiusGenre]);
 
   // Steered lyric clock animation loop
   useEffect(() => {
@@ -316,13 +370,14 @@ export function App() {
       try {
         await engineRef.current!.playTrack(
           playUrl,
-          track.source === "addon",
+          track.source === "addon" || track.source === "audius",
           eq.crossfadeSec,
           eq.speed,
           attachDeckListeners
         );
         listenedRef.current = { track, startSec: 0 };
         setIsPlaying(true);
+        setYtVideoId(null);
       } catch {
         showToast("Press Play to begin playback.");
       }
@@ -510,25 +565,74 @@ export function App() {
     }
   };
 
-  const runAddonSearch = async (q: string) => {
-    const enabled = addons.filter((a) => a.enabled && (!a.checkValidLossless || allowLosslessOnly));
-    if (!q.trim() || !enabled.length) return;
+  const runOnlineSearch = async (rawQ: string) => {
+    const q = rawQ.trim();
+    if (!q) return;
+    // Allow pasting any YouTube URL directly in Search
+    const ytId = extractYoutubeId(q);
+    if (ytId) {
+      engineRef.current?.activeDeck.pause();
+      setYtVideoId(ytId);
+      setView("youtube");
+      return;
+    }
+    setSearchLoading(true);
     setAddonSearching(true);
-    let added = 0;
+    const collected: Track[] = [];
+    try {
+      const aRows = await searchAudius(q, 20);
+      collected.push(...aRows);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Audius search failed.");
+    }
+    const enabled = addons.filter((a) => a.enabled && (!a.checkValidLossless || allowLosslessOnly));
     for (const a of enabled) {
       try {
         const res = await searchAddon(a, q);
-        setTracks((prev) => {
-          const fresh = res.filter((r) => !prev.some((p) => p.id === r.id));
-          added += fresh.length;
-          return [...prev, ...fresh];
-        });
+        collected.push(...res);
       } catch (err) {
         showToast(err instanceof Error ? err.message : `Addon error: ${a.name}`);
       }
     }
+    setSearchResults(collected);
+    setSearchLoading(false);
     setAddonSearching(false);
-    showToast(added ? `Loaded ${added} addon results` : "No new addon matches");
+    showToast(collected.length ? `Found ${collected.length} streaming tracks` : "No online matches");
+  };
+
+  const openYoutubeVideo = (videoId: string) => {
+    engineRef.current?.activeDeck.pause();
+    setIsPlaying(false);
+    setYtVideoId(videoId);
+    setView("youtube");
+  };
+
+  const handleYoutubePlayInput = (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = extractYoutubeId(ytInput);
+    if (!id) {
+      setYtStatus("Paste a valid YouTube / YouTube Music URL or 11-character video ID.");
+      return;
+    }
+    setYtStatus("");
+    openYoutubeVideo(id);
+    setYtInput("");
+  };
+
+  const handleYoutubeSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ytApiKey.trim()) {
+      setYtStatus("Paste your own YouTube Data API v3 key below to search, or paste a video link above.");
+      return;
+    }
+    setYtStatus("Searching YouTube…");
+    try {
+      const items = await searchYoutubeApi(ytQuery, ytApiKey);
+      setYtResults(items);
+      setYtStatus(items.length ? `Found ${items.length} music videos.` : "No results found.");
+    } catch (err) {
+      setYtStatus(err instanceof Error ? err.message : "YouTube search failed.");
+    }
   };
 
   const albums = useMemo(() => {
@@ -673,14 +777,14 @@ export function App() {
           <Search size={15} />
           <input
             type="search"
-            placeholder="Search"
+            placeholder="Search or paste YT link"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               if (e.target.value.trim()) setView("search");
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void runAddonSearch(query);
+              if (e.key === "Enter") void runOnlineSearch(query);
             }}
           />
         </label>
@@ -691,6 +795,9 @@ export function App() {
           </button>
           <button className={`bc-nav-btn ${view === "search" ? "active" : ""}`} onClick={() => setView("search")}>
             <Compass /> Search
+          </button>
+          <button className={`bc-nav-btn ${view === "youtube" ? "active" : ""}`} onClick={() => setView("youtube")}>
+            <Youtube /> YouTube
           </button>
         </nav>
 
@@ -863,24 +970,62 @@ export function App() {
 
                 <div className="bc-banner">
                   <div>
-                    <h2>BitChord on the web.</h2>
+                    <h2>Stream free online — or play your own files.</h2>
                     <p>
-                      Local MP3/FLAC/M4A playback with dual-deck crossfade, 10-band EQ, steered synced LRCLIB lyrics, Replay stats, Listen Together client, and open CORS-enabled BitChord addons.
+                      Powered by <strong>Audius</strong> live streaming (full 10-band EQ, crossfade &amp; synced LRCLIB lyrics), official <strong>YouTube</strong> embed player, local MP3/FLAC playback, and CORS-enabled BitChord addons.
                     </p>
                   </div>
                   <div className="bc-banner-actions">
-                    <button className="bc-btn bc-btn-accent" onClick={() => void playTrack(tracks[0], tracks)}>
-                      <Play size={15} fill="currentColor" /> Play Soundcheck
+                    <button
+                      className="bc-btn bc-btn-accent"
+                      onClick={() => void playTrack(trending[0] ?? tracks[0], trending.length ? trending : tracks)}
+                    >
+                      <Play size={15} fill="currentColor" /> {trending.length ? "Play Trending" : "Play Soundcheck"}
                     </button>
-                    <button className="bc-btn bc-btn-soft" onClick={() => setView("addons")}>
-                      <Puzzle size={15} /> Addons
+                    <button className="bc-btn bc-btn-soft" onClick={() => setView("youtube")}>
+                      <Youtube size={15} /> YouTube
                     </button>
                   </div>
                 </div>
 
                 <section className="bc-shelf">
                   <div className="bc-shelf-title">
-                    <span>Albums &amp; Soundcheck</span>
+                    <span>Trending Online · Audius</span>
+                    <button className="bc-view-sub" onClick={() => setView("search")} style={{ color: "var(--accent)", fontWeight: 600 }}>
+                      Search All <ChevronRight size={13} style={{ verticalAlign: "middle" }} />
+                    </button>
+                  </div>
+                  <div className="bc-chips" style={{ marginBottom: 14 }}>
+                    {AUDIUS_GENRES.map((g) => (
+                      <button
+                        key={g}
+                        className={`bc-chip ${audiusGenre === g ? "active" : ""}`}
+                        onClick={() => setAudiusGenre(g)}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                  {audiusError && <p className="bc-view-sub" style={{ marginBottom: 10 }}>{audiusError}</p>}
+                  <div className="bc-grid">
+                    {trendingLoading
+                      ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="bc-skel" />)
+                      : trending.map((tr) => (
+                          <div key={tr.id} className="bc-lockup" onClick={() => void playTrack(tr, trending)}>
+                            <div className="bc-lockup-art">
+                              {tr.artwork ? <img src={tr.artwork} alt={tr.title} loading="lazy" /> : <Disc3 size={42} />}
+                              <span className="bc-lockup-play"><Play size={16} fill="currentColor" /></span>
+                            </div>
+                            <div className="bc-lockup-title">{tr.title}</div>
+                            <div className="bc-lockup-sub">{tr.artist} · {fmt(tr.duration)}</div>
+                          </div>
+                        ))}
+                  </div>
+                </section>
+
+                <section className="bc-shelf">
+                  <div className="bc-shelf-title">
+                    <span>Your Library &amp; Soundcheck</span>
                     <button className="bc-view-sub" onClick={() => setView("albums")} style={{ color: "var(--accent)", fontWeight: 600 }}>
                       See All <ChevronRight size={13} style={{ verticalAlign: "middle" }} />
                     </button>
@@ -911,27 +1056,120 @@ export function App() {
                 <div className="bc-view-head">
                   <div>
                     <h1>Search</h1>
-                    <p className="bc-view-sub">Instant local search · press Enter to query enabled CORS addons</p>
+                    <p className="bc-view-sub">Live Audius streaming, local library &amp; CORS addons — or paste any YouTube URL</p>
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 10, marginBottom: 20 }}>
+                <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
                   <input
                     className="bc-input"
-                    style={{ flex: 1 }}
-                    placeholder="Songs, artists, albums…"
+                    style={{ flex: 1, minWidth: 220 }}
+                    placeholder="Search song/artist or paste youtube.com link…"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") void runAddonSearch(query);
+                      if (e.key === "Enter") void runOnlineSearch(query);
                     }}
                   />
-                  <button className="bc-btn bc-btn-accent" disabled={addonSearching} onClick={() => void runAddonSearch(query)}>
-                    {addonSearching ? "Searching…" : "Search Addons"}
+                  <button className="bc-btn bc-btn-accent" disabled={addonSearching || searchLoading} onClick={() => void runOnlineSearch(query)}>
+                    {searchLoading ? "Searching…" : "Search Online"}
                   </button>
                 </div>
-                {filteredTracks.length ? renderTrackTable(filteredTracks) : (
-                  <p className="bc-view-sub">No local matches. Add files or configure a CORS-enabled addon in Addons.</p>
+                {searchResults.length > 0 && (
+                  <section className="bc-shelf">
+                    <div className="bc-shelf-title"><span>Online Results ({searchResults.length})</span></div>
+                    {renderTrackTable(searchResults)}
+                  </section>
                 )}
+                {filteredTracks.length > 0 && (
+                  <section className="bc-shelf">
+                    <div className="bc-shelf-title"><span>In Your Library</span></div>
+                    {renderTrackTable(filteredTracks)}
+                  </section>
+                )}
+                {!searchResults.length && !filteredTracks.length && (
+                  <p className="bc-view-sub">Type a song name and press Enter to stream live from Audius &amp; enabled addons.</p>
+                )}
+              </>
+            )}
+
+            {view === "youtube" && (
+              <>
+                <div className="bc-view-head">
+                  <div>
+                    <h1>YouTube Player</h1>
+                    <p className="bc-view-sub">Official privacy-enhanced YouTube embed (<code>youtube-nocookie.com</code>)</p>
+                  </div>
+                </div>
+
+                <div className="bc-card">
+                  <form style={{ display: "flex", gap: 10, flexWrap: "wrap" }} onSubmit={handleYoutubePlayInput}>
+                    <input
+                      className="bc-input"
+                      style={{ flex: 1, minWidth: 240, fontFamily: "var(--font-mono)" }}
+                      placeholder="Paste YouTube / YouTube Music URL or video ID"
+                      value={ytInput}
+                      onChange={(e) => setYtInput(e.target.value)}
+                    />
+                    <button className="bc-btn bc-btn-accent" type="submit">Play Embed</button>
+                  </form>
+                </div>
+
+                {ytVideoId && (
+                  <div className="bc-card" style={{ padding: 12 }}>
+                    <iframe
+                      className="bc-yt-frame"
+                      src={youtubeEmbedUrl(ytVideoId)}
+                      title="YouTube Music Player"
+                      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                      allowFullScreen
+                    />
+                    <p className="bc-view-sub" style={{ marginTop: 10 }}>
+                      Playing via Google&apos;s official embed player (Web Audio EQ &amp; crossfade apply to Audius, local files, and CORS addons).
+                    </p>
+                  </div>
+                )}
+
+                <div className="bc-card">
+                  <strong style={{ display: "block", marginBottom: 8 }}>Optional: Search YouTube directly</strong>
+                  <p className="bc-view-sub" style={{ marginBottom: 12 }}>
+                    Enter your own YouTube Data API v3 key (saved strictly in browser <code>localStorage</code>) to search music videos right here.
+                  </p>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+                    <input
+                      className="bc-input"
+                      style={{ flex: 1, minWidth: 220, fontFamily: "var(--font-mono)" }}
+                      type="password"
+                      placeholder="Your YouTube Data API v3 key"
+                      value={ytApiKey}
+                      onChange={(e) => setYtApiKey(e.target.value)}
+                    />
+                  </div>
+                  <form style={{ display: "flex", gap: 10, flexWrap: "wrap" }} onSubmit={(e) => void handleYoutubeSearch(e)}>
+                    <input
+                      className="bc-input"
+                      style={{ flex: 1, minWidth: 220 }}
+                      placeholder="Search YouTube Music videos…"
+                      value={ytQuery}
+                      onChange={(e) => setYtQuery(e.target.value)}
+                    />
+                    <button className="bc-btn bc-btn-soft" type="submit">Search YT</button>
+                  </form>
+                  {ytStatus && <p className="bc-view-sub" style={{ marginTop: 10, color: "var(--accent)" }}>{ytStatus}</p>}
+                  {ytResults.length > 0 && (
+                    <div className="bc-grid" style={{ marginTop: 16 }}>
+                      {ytResults.map((it) => (
+                        <div key={it.videoId} className="bc-lockup" onClick={() => openYoutubeVideo(it.videoId)}>
+                          <div className="bc-lockup-art" style={{ aspectRatio: "16 / 9" }}>
+                            <img src={it.thumbnail} alt={it.title} loading="lazy" />
+                            <span className="bc-lockup-play"><Play size={16} fill="currentColor" /></span>
+                          </div>
+                          <div className="bc-lockup-title">{it.title}</div>
+                          <div className="bc-lockup-sub">{it.channel}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </>
             )}
 
@@ -1447,10 +1685,10 @@ export function App() {
       <nav className="bc-mob-nav" aria-label="Mobile navigation">
         {[
           { id: "home", label: "Home", Icon: Home },
-          { id: "songs", label: "Library", Icon: Library },
           { id: "search", label: "Search", Icon: Search },
+          { id: "youtube", label: "YouTube", Icon: Youtube },
+          { id: "songs", label: "Library", Icon: Library },
           { id: "equalizer", label: "EQ", Icon: SlidersHorizontal },
-          { id: "addons", label: "Addons", Icon: Puzzle },
         ].map(({ id, label, Icon }) => (
           <button key={id} className={view === id ? "active" : ""} onClick={() => setView(id as ViewId)}>
             <Icon size={18} />

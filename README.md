@@ -5,6 +5,8 @@ Apple Music Web–inspired **React 19 + Vite + TypeScript** port of **BitChord**
 Live site: **https://07essi.github.io/BitChord-Web/**
 
 ## Features Included
+- **Live Online Streaming (Audius):** Real trending shelves by genre (`Trending`, `Electronic`, `Lo-fi`, `Hip-Hop/Rap`, `Pop`, `Rock`, `Ambient`) and instant online search — zero API key, `206` Range seeking, CORS-enabled MP3 audio straight through the 10-band EQ, crossfade, and visualizer.
+- **Official YouTube Embed Player:** Paste any `youtube.com` / `music.youtube.com` / `youtu.be` link to play via `youtube-nocookie.com/embed`. Optional: enter your own YouTube Data API v3 key (stored only in browser `localStorage`) for direct music video search.
 - **Apple Music Web Player Shell:** Left sidebar navigation, frosted top player chrome with centered LCD scrubber capsule, side Lyrics/Up Next panel, fullscreen Now Playing overlay, and responsive mobile bottom nav.
 - **Dual-Deck Web Audio Engine:** True **0–12 s crossfade** between two decks, shared **10-band EQ (`32 Hz–16 kHz`)**, preamp, 7 presets, playback speed (`0.75×–1.5×`), and live Canvas visualizer (`Bars` / `Wave` / `Off`).
 - **Local Music Library (`MP3/FLAC/M4A/WAV/OGG/OPUS/AAC`):** Zero-dependency client-side ID3v2 & FLAC tag/artwork reader, albums/artists/favorites/playlists persisted locally in `localStorage`.
